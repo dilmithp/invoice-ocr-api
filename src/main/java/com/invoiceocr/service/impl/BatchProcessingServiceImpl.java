@@ -111,8 +111,35 @@ public class BatchProcessingServiceImpl {
     invoiceFileRepository.saveAll(invoiceFiles);
     batchJob.setInvoiceFiles(invoiceFiles);
 
-    // Start async processing
-    processingWorker.processBatch(batchJob, request.getFiles());
+    // Convert to byte array files for async processing to avoid stream closure
+    List<MultipartFile> safeFiles = new ArrayList<>();
+    try {
+      for (MultipartFile file : request.getFiles()) {
+        safeFiles.add(new com.invoiceocr.util.ByteArrayMultipartFile(
+            file.getName(),
+            file.getOriginalFilename(),
+            file.getContentType(),
+            file.getBytes()));
+      }
+    } catch (java.io.IOException e) {
+      throw new RuntimeException("Failed to read file content for async processing", e);
+    }
+
+    // Final variable for use in inner class
+    final BatchJob jobForAsync = batchJob;
+
+    // Start async processing after transaction commit to ensure data is visible
+    org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+        new org.springframework.transaction.support.TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            try {
+              processingWorker.processBatch(jobForAsync, safeFiles);
+            } catch (Exception e) {
+              log.error("Failed to submit batch job for processing", e);
+            }
+          }
+        });
 
     log.info("Batch job created - batchId: {}, totalFiles: {}", batchId, totalFiles);
     return BatchCreateResponse.queued(batchId, totalFiles, estimatedCompletion);

@@ -54,7 +54,7 @@ public class LineItem {
   @Column(name = "subcategory")
   private String subcategory;
 
-  @Column(name = "tax_rate", precision = 5, scale = 4)
+  @Column(name = "tax_rate", precision = 10, scale = 4)
   private BigDecimal taxRate;
 
   @Column(name = "product_code")

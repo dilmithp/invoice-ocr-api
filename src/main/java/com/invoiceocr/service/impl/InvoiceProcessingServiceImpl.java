@@ -51,7 +51,7 @@ public class InvoiceProcessingServiceImpl {
   private final ProcessedInvoiceRepository processedInvoiceRepository;
 
   /**
-   * Processes a single invoice file.
+   * Processes a single invoice file (Stand-alone API).
    * 
    * @param request the processing request
    * @return InvoiceProcessResponse with extracted data
@@ -62,7 +62,7 @@ public class InvoiceProcessingServiceImpl {
     String jobId = UUID.randomUUID().toString();
     MultipartFile file = request.getFile();
 
-    log.info("Processing invoice - jobId: {}, fileName: {}", jobId, file.getOriginalFilename());
+    log.info("Processing single invoice - jobId: {}, fileName: {}", jobId, file.getOriginalFilename());
 
     try {
       // Step 1: Validate file
@@ -87,46 +87,126 @@ public class InvoiceProcessingServiceImpl {
       // Step 5: Create invoice file record
       InvoiceFile invoiceFile = createInvoiceFileRecord(jobId, file, fileHash, gcsUri);
 
-      // Step 6: Process with OCR (Google Document AI)
-      log.info("Starting OCR processing");
-      OcrProcessor.OcrResult ocrResult = ocrProcessor.processDocument(
-          file.getBytes(),
-          file.getContentType());
-      log.info("OCR processing complete, confidence: {}", ocrResult.confidence());
-
-      // Step 7: Optimize with AI (OpenAI GPT-4o)
-      log.info("Starting AI optimization");
-      DataOptimizer.ProcessingOptions options = new DataOptimizer.ProcessingOptions(
-          request.isExtractLineItems(),
-          request.isCategorizeItems(),
-          request.getLanguage());
-      InvoiceData invoiceData = dataOptimizer.optimizeAndCategorize(ocrResult, options);
-      log.info("AI optimization complete");
-
-      // Step 8: Calculate confidence scores
-      ConfidenceScores confidenceScores = calculateConfidenceScores(ocrResult, invoiceData);
-      invoiceData.setConfidenceScores(confidenceScores);
-      invoiceData.setRequiresReview(confidenceScores.getOverallConfidence() < 0.85);
-
-      // Step 9: Save processed invoice to database
-      ProcessedInvoice processedInvoice = saveProcessedInvoice(invoiceFile, invoiceData, confidenceScores);
-
-      // Step 10: Update invoice file status
-      long processingTime = System.currentTimeMillis() - startTime;
-      invoiceFile.markCompleted(processingTime);
-      invoiceFile.setProcessedInvoice(processedInvoice);
-      invoiceFileRepository.save(invoiceFile);
-
-      // Step 11: Cache the result
-      cacheService.put(fileHash, invoiceData, Duration.ofDays(30));
-
-      log.info("Invoice processed successfully - jobId: {}, time: {}ms", jobId, processingTime);
-      return InvoiceProcessResponse.success(jobId, invoiceData, processingTime, fileHash);
+      // Step 6: Process with OCR and AI (Core Logic)
+      return processInvoiceInternal(invoiceFile, file,
+          request.isExtractLineItems(), request.isCategorizeItems(), request.getLanguage(), startTime);
 
     } catch (Exception e) {
       log.error("Error processing invoice - jobId: {}, error: {}", jobId, e.getMessage(), e);
       throw new ProcessingException("Failed to process invoice: " + e.getMessage(), e);
     }
+  }
+
+  /**
+   * Processes a batch invoice file (Called by Worker).
+   * Updates existing invoice file record instead of creating new one.
+   * 
+   * @param invoiceFile      existing invoice file entity
+   * @param file             the file content
+   * @param extractLineItems whether to extract line items
+   * @param categorizeItems  whether to categorize items
+   * @param language         language code
+   * @return InvoiceProcessResponse with extracted data
+   */
+  @Transactional
+  public InvoiceProcessResponse processBatchInvoice(InvoiceFile invoiceFile, MultipartFile file,
+      boolean extractLineItems, boolean categorizeItems, String language) {
+    long startTime = System.currentTimeMillis();
+    String jobId = invoiceFile.getFileId();
+
+    log.info("Processing batch invoice - jobId: {}, fileName: {}", jobId, file.getOriginalFilename());
+
+    try {
+      // Step 1: Validate file
+      fileValidator.validate(file);
+
+      // Step 2: Hash already generated in batch creation, but we can verify or skip.
+      String fileHash = invoiceFile.getFileHash();
+
+      // Step 3: Check cache
+      Optional<InvoiceData> cachedResult = cacheService.get(fileHash);
+      if (cachedResult.isPresent()) {
+        log.info("Cache hit for file hash: {}", fileHash);
+        long processingTime = System.currentTimeMillis() - startTime;
+
+        // Update entity with cached result info
+        invoiceFile.markCompleted(processingTime);
+        // Note: Linking processed invoice from cache is complex as ProcessedInvoice is
+        // an entity.
+        // For simplicity in batch + cache hit, we might need to recreate the entity or
+        // update logic.
+        // Here we just return result, caller updates status.
+        // Ideally we should create a ProcessedInvoice copy from Cached data.
+
+        // Let's re-save cached data as entity for consistency
+        ProcessedInvoice processedInvoice = saveProcessedInvoice(invoiceFile, cachedResult.get(),
+            cachedResult.get().getConfidenceScores());
+        invoiceFile.setProcessedInvoice(processedInvoice);
+        invoiceFileRepository.save(invoiceFile);
+
+        return InvoiceProcessResponse.cached(jobId, cachedResult.get(), processingTime, fileHash);
+      }
+
+      // Step 4: Upload file to storage (if not done)
+      String gcsUri = fileStorage.uploadFile(file, jobId);
+      invoiceFile.setGcsUri(gcsUri);
+      invoiceFileRepository.save(invoiceFile); // Update URI
+
+      // Step 5: Process with OCR and AI (Core Logic)
+      return processInvoiceInternal(invoiceFile, file,
+          extractLineItems, categorizeItems, language, startTime);
+
+    } catch (Exception e) {
+      log.error("Error processing batch invoice - jobId: {}, error: {}", jobId, e.getMessage(), e);
+      throw new ProcessingException("Failed to process invoice: " + e.getMessage(), e);
+    }
+  }
+
+  /**
+   * Internal processing logic (OCR -> AI -> Save).
+   * Assumes InvoiceFile entity exists and is saved.
+   */
+  private InvoiceProcessResponse processInvoiceInternal(InvoiceFile invoiceFile, MultipartFile file,
+      boolean extractLineItems, boolean categorizeItems, String language, long startTime) throws Exception {
+
+    String jobId = invoiceFile.getFileId();
+    String fileHash = invoiceFile.getFileHash();
+
+    // OCR (Google Document AI)
+    log.info("Starting OCR processing for job: {}", jobId);
+    OcrProcessor.OcrResult ocrResult = ocrProcessor.processDocument(
+        file.getBytes(),
+        file.getContentType());
+    log.info("OCR processing complete, confidence: {}", ocrResult.confidence());
+
+    // AI Optimization (OpenAI)
+    log.info("Starting AI optimization for job: {}", jobId);
+    DataOptimizer.ProcessingOptions options = new DataOptimizer.ProcessingOptions(
+        extractLineItems,
+        categorizeItems,
+        language);
+    InvoiceData invoiceData = dataOptimizer.optimizeAndCategorize(ocrResult, options);
+    log.info("AI optimization complete");
+
+    // Calculate Scores
+    ConfidenceScores confidenceScores = calculateConfidenceScores(ocrResult, invoiceData);
+    invoiceData.setConfidenceScores(confidenceScores);
+    invoiceData.setRequiresReview(confidenceScores.getOverallConfidence() < 0.85);
+
+    // Save Processed Invoice
+    ProcessedInvoice processedInvoice = saveProcessedInvoice(invoiceFile, invoiceData, confidenceScores);
+
+    // Update Invoice File Status
+    long processingTime = System.currentTimeMillis() - startTime;
+    invoiceFile.markCompleted(processingTime);
+    invoiceFile.setProcessedInvoice(processedInvoice);
+    invoiceFileRepository.save(invoiceFile);
+
+    // Cache Result
+    cacheService.put(fileHash, invoiceData, Duration.ofDays(30));
+
+    log.info("Invoice processed successfully - jobId: {}, time: {}ms", jobId, processingTime);
+    return InvoiceProcessResponse.success(jobId, invoiceData, processingTime, fileHash);
   }
 
   /**

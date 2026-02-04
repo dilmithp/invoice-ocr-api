@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Optional;
@@ -29,14 +30,17 @@ public interface BatchJobRepository extends JpaRepository<BatchJob, UUID> {
   List<BatchJob> findByStatus(ProcessingStatus status);
 
   @Modifying
+  @Transactional
   @Query("UPDATE BatchJob b SET b.completedFiles = b.completedFiles + 1 WHERE b.id = :id")
   void incrementCompletedFiles(@Param("id") UUID id);
 
   @Modifying
+  @Transactional
   @Query("UPDATE BatchJob b SET b.failedFiles = b.failedFiles + 1 WHERE b.id = :id")
   void incrementFailedFiles(@Param("id") UUID id);
 
   @Modifying
+  @Transactional
   @Query("UPDATE BatchJob b SET b.status = :status WHERE b.id = :id")
   void updateStatus(@Param("id") UUID id, @Param("status") ProcessingStatus status);
 

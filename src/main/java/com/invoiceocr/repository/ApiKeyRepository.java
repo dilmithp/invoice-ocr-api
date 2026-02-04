@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -32,6 +33,7 @@ public interface ApiKeyRepository extends JpaRepository<ApiKey, UUID> {
   Optional<ApiKey> findValidApiKey(@Param("apiKey") String apiKey, @Param("now") LocalDateTime now);
 
   @Modifying
+  @Transactional
   @Query("UPDATE ApiKey a SET a.lastUsedAt = :lastUsed WHERE a.id = :id")
   void updateLastUsed(@Param("id") UUID id, @Param("lastUsed") LocalDateTime lastUsed);
 

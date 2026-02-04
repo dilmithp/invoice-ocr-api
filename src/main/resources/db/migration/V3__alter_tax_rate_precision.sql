@@ -1,0 +1,1 @@
+ALTER TABLE line_items ALTER COLUMN tax_rate TYPE DECIMAL(10,4);
