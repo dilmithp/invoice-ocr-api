@@ -1,0 +1,147 @@
+spring:
+  application:
+    name: invoice-ocr-api
+
+  # Database Configuration
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:invoice_ocr}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:password}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      idle-timeout: 300000
+      connection-timeout: 20000
+
+  # JPA Configuration
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+    open-in-view: false
+
+  # Flyway Migrations
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+
+  # Redis Configuration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 10
+          max-idle: 5
+          min-idle: 2
+
+  # File Upload Configuration
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 100MB
+      enabled: true
+
+  # Jackson Configuration
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      fail-on-unknown-properties: false
+
+# Server Configuration
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    context-path: /
+  error:
+    include-message: always
+    include-binding-errors: always
+
+# Google Cloud Configuration
+google:
+  cloud:
+    project-id: ${GCP_PROJECT_ID:voice-text-472404}
+    credentials-path: ${GOOGLE_APPLICATION_CREDENTIALS:secrets/gcp-credentials.json}
+    document-ai:
+      processor-name: ${DOCAI_PROCESSOR_NAME:projects/989802445373/locations/us/processors/25a6b1ed252143a}
+      timeout-seconds: 60
+    storage:
+      bucket-name: ${GCS_BUCKET_NAME:invoice-ocr-files-voice-text}
+      file-ttl-days: 7
+
+# OpenAI Configuration
+openai:
+  api-key: ${OPENAI_API_KEY}
+  model: gpt-4o
+  base-url: https://api.openai.com/v1
+  timeout-seconds: 30
+  max-retries: 3
+  temperature: 0.2
+
+# Processing Configuration
+processing:
+  thread-pool:
+    core-size: 5
+    max-size: 10
+    queue-capacity: 100
+  max-sync-batch-size: 10
+  max-async-batch-size: 100
+  cache:
+    ttl-days: 30
+
+# Security Configuration
+security:
+  rate-limit:
+    requests-per-minute: 100
+    burst-capacity: 20
+  api-key:
+    header-name: X-API-Key
+  jwt:
+    issuer: ${JWT_ISSUER:invoice-ocr-api}
+
+# Actuator Configuration
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+  health:
+    redis:
+      enabled: true
+    db:
+      enabled: true
+
+# Logging Configuration
+logging:
+  level:
+    root: INFO
+    com.invoiceocr: DEBUG
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+
+# Springdoc OpenAPI Configuration
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+    enabled: true
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: true
+    operations-sorter: method
+    tags-sorter: alpha
+  show-actuator: false

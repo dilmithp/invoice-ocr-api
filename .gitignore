@@ -1,0 +1,10 @@
+.env
+secrets/
+*.log
+target/
+.idea/
+*.iml
+.DS_Store
+*.class
+*.jar
+!.mvn/wrapper/*.jar
