@@ -8,23 +8,30 @@ import org.springframework.retry.annotation.EnableRetry;
 /**
  * Main application class for Invoice OCR Processing API.
  * 
- * <p>This application provides REST endpoints for processing invoices using
- * Google Document AI for OCR and OpenAI GPT-4o for data optimization and categorization.</p>
+ * <p>
+ * This application provides REST endpoints for processing invoices using
+ * Google Document AI for OCR and OpenAI GPT-4o for data optimization and
+ * categorization.
+ * </p>
  * 
- * <p>Key features:</p>
+ * <p>
+ * Key features:
+ * </p>
  * <ul>
- *   <li>Single invoice synchronous processing</li>
- *   <li>Batch invoice asynchronous processing with webhook callbacks</li>
- *   <li>File deduplication using SHA-256 hashing</li>
- *   <li>Result caching with Redis</li>
- *   <li>OAuth 2.0 and API Key authentication</li>
- *   <li>Rate limiting per client</li>
+ * <li>Single invoice synchronous processing</li>
+ * <li>Batch invoice asynchronous processing with webhook callbacks</li>
+ * <li>File deduplication using SHA-256 hashing</li>
+ * <li>Result caching with Redis</li>
+ * <li>OAuth 2.0 and API Key authentication</li>
+ * <li>Rate limiting per client</li>
  * </ul>
  * 
  * @author Invoice OCR Team
  * @version 1.0.0
  */
-@SpringBootApplication
+@SpringBootApplication(exclude = {
+        org.springframework.boot.actuate.autoconfigure.security.servlet.ManagementWebSecurityAutoConfiguration.class
+})
 @EnableAsync
 @EnableRetry
 public class InvoiceOcrApplication {

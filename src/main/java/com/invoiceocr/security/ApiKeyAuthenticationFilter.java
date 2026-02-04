@@ -40,30 +40,20 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
 
     String apiKey = request.getHeader(apiKeyHeader);
 
-    // Also check for Bearer token in Authorization header
-    String authHeader = request.getHeader("Authorization");
-    if (apiKey == null && authHeader != null && authHeader.startsWith("Bearer ")) {
-      apiKey = authHeader.substring(7);
-    }
-
+    // Verify API key if present
     if (apiKey != null) {
       Optional<ApiKey> apiKeyEntity = apiKeyRepository.findValidApiKey(
           apiKey, LocalDateTime.now());
 
       if (apiKeyEntity.isPresent()) {
         ApiKey key = apiKeyEntity.get();
-
-        // Update last used timestamp
         apiKeyRepository.updateLastUsed(key.getId(), LocalDateTime.now());
 
-        // Create authentication token
         List<SimpleGrantedAuthority> authorities = List.of(
             new SimpleGrantedAuthority("ROLE_API_USER"));
 
         UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-            key.getClientId(),
-            null,
-            authorities);
+            key.getClientId(), null, authorities);
 
         SecurityContextHolder.getContext().setAuthentication(authentication);
         log.debug("Authenticated client: {}", key.getClientId());
@@ -78,9 +68,9 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
   @Override
   protected boolean shouldNotFilter(HttpServletRequest request) {
     String path = request.getRequestURI();
-    // Skip filter for public endpoints
     return path.startsWith("/swagger-ui") ||
         path.startsWith("/v3/api-docs") ||
+        path.startsWith("/api/v1/auth") ||
         path.equals("/api/v1/health") ||
         path.startsWith("/actuator");
   }

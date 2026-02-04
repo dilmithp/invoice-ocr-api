@@ -1,5 +1,6 @@
 # Build stage - using full JDK for Maven
-FROM amazoncorretto:21 AS builder
+# Build stage - using full JDK for Maven
+FROM amazoncorretto:17 AS builder
 
 WORKDIR /app
 
@@ -20,7 +21,7 @@ COPY src ./src
 RUN mvn package -DskipTests -B
 
 # Runtime stage - using slim image
-FROM amazoncorretto:21
+FROM amazoncorretto:17
 
 WORKDIR /app
 

@@ -129,7 +129,8 @@ logging:
   level:
     root: INFO
     com.invoiceocr: DEBUG
-    org.springframework.security: WARN
+    org.springframework.security: DEBUG
+    org.springframework.security.web: DEBUG
     org.hibernate.SQL: WARN
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
