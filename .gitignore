@@ -8,3 +8,4 @@ target/
 *.class
 *.jar
 !.mvn/wrapper/*.jar
+CLAUDE.md

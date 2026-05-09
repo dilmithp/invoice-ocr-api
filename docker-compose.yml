@@ -9,21 +9,20 @@ services:
       - "8080:8080"
     environment:
       - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-dev}
-      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/invoice_ocr
-      - SPRING_DATASOURCE_USERNAME=${DB_USERNAME:-postgres}
-      - SPRING_DATASOURCE_PASSWORD=${DB_PASSWORD:-postgres}
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://ep-gentle-bread-ao0auasm-pooler.c-2.ap-southeast-1.aws.neon.tech/ocrdb?sslmode=require
+      - SPRING_DATASOURCE_USERNAME=neondb_owner
+      - SPRING_DATASOURCE_PASSWORD=npg_4sj8aIOPgchK
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_DATA_REDIS_PORT=6379
       - GOOGLE_APPLICATION_CREDENTIALS=/secrets/gcp-credentials.json
       - GOOGLE_CLOUD_PROJECT_ID=${GCP_PROJECT_ID}
       - GOOGLE_CLOUD_DOCUMENT_AI_PROCESSOR_NAME=${DOCAI_PROCESSOR_NAME}
       - GOOGLE_CLOUD_STORAGE_BUCKET_NAME=${GCS_BUCKET_NAME}
-      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:}
     volumes:
       - ./secrets:/secrets:ro
     depends_on:
-      db:
-        condition: service_healthy
       redis:
         condition: service_healthy
     networks:
@@ -35,27 +34,6 @@ services:
       timeout: 10s
       retries: 3
       start_period: 60s
-
-  # PostgreSQL Database
-  db:
-    image: postgres:15-alpine
-    container_name: invoice-ocr-db
-    environment:
-      - POSTGRES_DB=invoice_ocr
-      - POSTGRES_USER=${DB_USERNAME:-postgres}
-      - POSTGRES_PASSWORD=${DB_PASSWORD:-postgres}
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
-    networks:
-      - invoice-ocr-network
-    restart: unless-stopped
-    healthcheck:
-      test: [ "CMD-SHELL", "pg_isready -U ${DB_USERNAME:-postgres} -d invoice_ocr" ]
-      interval: 10s
-      timeout: 5s
-      retries: 5
 
   # Redis Cache
   redis:
@@ -80,5 +58,4 @@ networks:
     driver: bridge
 
 volumes:
-  postgres_data:
   redis_data:
